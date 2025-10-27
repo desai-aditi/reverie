@@ -1,6 +1,8 @@
-import { Stack } from "expo-router";
+import { Drawer } from "expo-router/drawer";
 import '@/polyfills';
-
-export default function RootLayout() {
-  return <Stack />;
+import { Stack } from "expo-router";
+export default function Layout() {
+  return (
+    <Stack screenOptions={{ headerShown: false }} />
+  );
 }
