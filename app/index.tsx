@@ -20,7 +20,6 @@ import {
   Animated,
   Easing,
   Dimensions,
-  TouchableWithoutFeedback,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, spacingX, spacingY, radius, typography } from '../constants/theme';
@@ -42,13 +41,22 @@ export default function ChatScreen() {
   const [input, setInput] = useState('');
   const [isSavingMemory, setIsSavingMemory] = useState(false);
   const [savedMemories, setSavedMemories] = useState<any[]>([]);
-  const scrollViewRef = useRef<ScrollView>(null);
+  const scrollViewRef = useRef<ScrollView | null>(null);
   const scrollX = useRef(new Animated.Value(0)).current;
   const [totalQuickWidth, setTotalQuickWidth] = useState(0);
   const [singleQuickWidth, setSingleQuickWidth] = useState(0);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   const keyboardAnim = useRef(new Animated.Value(0)).current;
   const [hasSentFirstMessage, setHasSentFirstMessage] = useState(false);
+  const [pendingMemory, setPendingMemory] = useState<{
+    memoryText: string;
+    category: string;
+    people?: string[];
+    location?: string | null;
+    dateOfMemory?: string | null;
+    emotionalTone?: string | null;
+    tags?: string[];
+  } | null>(null);
 
   // Load fonts
   const [fontsLoaded] = useFonts({
@@ -134,11 +142,11 @@ export default function ChatScreen() {
   }, [keyboardAnim]);
 
   // Monitor messages for MEMORY_DATA extraction
+  // In your useEffect that monitors messages:
   useEffect(() => {
     if (messages.length === 0) return;
 
     const lastMessage = messages[messages.length - 1];
-
     if (lastMessage.role !== 'assistant') return;
 
     const fullText = lastMessage.parts
@@ -149,7 +157,8 @@ export default function ChatScreen() {
     const memoryData = parseMemoryData(fullText);
 
     if (memoryData) {
-      saveMemory(memoryData.memoryText, memoryData.category);
+      // Don't save immediately - set as pending
+      setPendingMemory(memoryData);
     }
   }, [messages]);
 
@@ -165,8 +174,16 @@ export default function ChatScreen() {
     scrollViewRef.current?.scrollToEnd({ animated: true });
   }, [messages]);
 
-  const parseMemoryData = (text: string): { memoryText: string; category: string } | null => {
-    const match = text.match(/MEMORY_DATA:\s*({.*})/);
+  const parseMemoryData = (text: string): { 
+    memoryText: string; 
+    category: string;
+    people?: string[];
+    location?: string | null;
+    dateOfMemory?: string | null;
+    emotionalTone?: string | null;
+    tags?: string[];
+  } | null => {
+    const match = text.match(/MEMORY_DATA:\s*(\{.*\})/);
     if (match) {
       try {
         const data = JSON.parse(match[1]);
@@ -180,39 +197,57 @@ export default function ChatScreen() {
     return null;
   };
 
-  const saveMemory = async (text: string, category: string) => {
-    if (isSavingMemory) return;
-
-    setIsSavingMemory(true);
-
-    try {
-      const response = await fetch(generateAPIUrl('/api/memories'), {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          text,
-          category,
-        }),
-      });
-
-      const result = await response.json();
-
-      if (result.success) {
-        console.log('✅ Memory saved:', result.memory);
-        setSavedMemories(prev => [...prev, result.memory]);
-      } else {
-        console.error('Failed to save memory:', result.error);
-        Alert.alert('Error', 'Failed to save memory');
-      }
-    } catch (error) {
-      console.error('Error saving memory:', error);
-      Alert.alert('Error', 'Failed to save memory');
-    } finally {
-      setIsSavingMemory(false);
-    }
+  const stripMemoryData = (text: string): string => {
+    return text.split('MEMORY_DATA:')[0].trim();
   };
+
+  const saveMemory = async (memoryData: {
+  memoryText: string;
+  category: string;
+  people?: string[];
+  location?: string | null;
+  dateOfMemory?: string | null;
+  emotionalTone?: string | null;
+  tags?: string[];
+}) => {
+  if (isSavingMemory) return;
+
+  setIsSavingMemory(true);
+
+  try {
+    const response = await fetch(generateAPIUrl('/api/memories'), {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        text: memoryData.memoryText,
+        category: memoryData.category,
+        people: memoryData.people || [],
+        location: memoryData.location,
+        dateOfMemory: memoryData.dateOfMemory,
+        emotionalTone: memoryData.emotionalTone,
+        tags: memoryData.tags || [],
+      }),
+    });
+
+    const result = await response.json();
+
+    if (result.success) {
+      console.log('✅ Memory saved:', result.memory);
+      setSavedMemories(prev => [...prev, result.memory]);
+    } else {
+      console.error('Failed to save memory:', result.error);
+      Alert.alert('Error', 'Failed to save memory');
+    }
+  } catch (error) {
+    console.error('Error saving memory:', error);
+    Alert.alert('Error', 'Failed to save memory');
+  } finally {
+    setIsSavingMemory(false);
+  }
+};
+
 
   const handleSend = () => {
     if (!input.trim()) return;
@@ -242,117 +277,115 @@ export default function ChatScreen() {
 
   let paddingTop = Platform.OS === 'ios' ? height * 0.075 : 50;
   return (
-
     <View style={[styles.container, {paddingTop}]}>
-      <TouchableWithoutFeedback onPress={() => Keyboard.dismiss()}>
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          style={styles.keyboardAvoidingView}
-          keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 20}
-        >
-          {/* Header */}
-          <View style={styles.header}>
-            <View style={styles.headerContent}>
-              <TouchableOpacity onPress={() => console.log('Menu pressed')}>
-                <Ionicons name="menu" size={24} color={colors.brown.darkest} />
-              </TouchableOpacity>
-              <Typo fontWeight={500} size={18}>Good morning, Aditi</Typo>
-              <View style={styles.headerSpacer} />
-            </View>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        style={styles.keyboardAvoidingView}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 20}
+      >
+        {/* Header */}
+        <View style={styles.header}>
+          <View style={styles.headerContent}>
+            <TouchableOpacity onPress={() => console.log('Menu pressed')}>
+              <Ionicons name="menu" size={24} color={colors.brown.darkest} />
+            </TouchableOpacity>
+            <Typo fontWeight={500} size={18}>Good morning, Aditi</Typo>
+            <View style={styles.headerSpacer} />
           </View>
+        </View>
 
-          {/* Background Circle - only show when empty state is active (before first user message) */}
+        {/* Background Circle - only show when empty state is active (before first user message) */}
+        {!hasSentFirstMessage && (
+          <View style={styles.circleBackground} />
+        )}
+
+        {/* Main Content */}
+        <ScrollView
+          ref={scrollViewRef}
+          style={styles.scrollView}
+          contentContainerStyle={[
+            styles.scrollViewContent,
+            !hasSentFirstMessage && styles.scrollViewContentCentered,
+            { paddingBottom: spacingY._20 + scale(120) },
+          ]}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+          scrollEnabled={true}
+          showsVerticalScrollIndicator={true}
+        >
           {!hasSentFirstMessage && (
-            <View style={styles.circleBackground} />
+            <Animated.View
+              style={[
+                styles.emptyStateContainer,
+                {
+                  transform: [
+                    {
+                      translateY: keyboardAnim.interpolate
+                        ? keyboardAnim.interpolate({
+                            inputRange: [0, 350],
+                            outputRange: [0, 40],
+                            extrapolate: 'clamp',
+                          })
+                        : 0,
+                    },
+                  ],
+                },
+              ]}
+            >
+              {/* Prompt continuation */}
+              <Typo size={12} style={styles.promptContinuation}>
+                Pick up where you left off: Coffee with Matt...
+              </Typo>
+
+              {/* Main prompt heading */}
+              <Typo style={styles.mainPrompt} size={32}>
+                What do you want to remember?
+              </Typo>
+
+              {/* Quick action buttons - scrolling horizontally */}
+              <View style={styles.quickActionsWrapper}>
+                <Animated.View
+                  onLayout={e => {
+                    const w = e.nativeEvent.layout.width;
+                    // total width is the tripled content; single set width is total / 3
+                    if (w && w !== totalQuickWidth) {
+                      setTotalQuickWidth(w);
+                      setSingleQuickWidth(Math.round(w / 3));
+                    }
+                  }}
+                  style={[
+                    styles.quickActionsAnimated,
+                    {
+                      transform: [{ translateX: scrollX }],
+                    },
+                  ]}
+                >
+                  {[...QUICK_ACTIONS, ...QUICK_ACTIONS, ...QUICK_ACTIONS].map((action, index) => (
+                    <TouchableOpacity
+                      key={index}
+                      style={styles.quickActionButton}
+                      onPress={() => console.log(`${action} pressed`)}
+                    >
+                      <Typo size={13} style={styles.quickActionText}>{action}</Typo>
+                    </TouchableOpacity>
+                  ))}
+                </Animated.View>
+              </View>
+            </Animated.View>
           )}
 
-          {/* Main Content */}
-          <ScrollView
-            ref={scrollViewRef}
-            style={styles.scrollView}
-            contentContainerStyle={[
-              styles.scrollViewContent,
-              !hasSentFirstMessage && styles.scrollViewContentCentered,
-            ]}
-            // ensure taps on inputs/buttons don't prevent scrolling and nested scrolls work
-            keyboardShouldPersistTaps="handled"
-            nestedScrollEnabled={true}
-            scrollEnabled={true}
-            showsVerticalScrollIndicator={true}
-          >
-            {!hasSentFirstMessage && (
-              <Animated.View
-                style={[
-                  styles.emptyStateContainer,
-                  // translate up a small, clamped amount when keyboard is visible so the empty state
-                  // moves slightly above the keyboard without shifting the input area too much.
-                  {
-                    transform: [
-                      {
-                        translateY: keyboardAnim.interpolate
-                          ? keyboardAnim.interpolate({
-                              inputRange: [0, 350],
-                              outputRange: [0, 40],
-                              extrapolate: 'clamp',
-                            })
-                          : 0,
-                      },
-                    ],
-                  },
-                ]}
-              >
-                {/* Prompt continuation */}
-                <Typo size={12} style={styles.promptContinuation}>
-                  Pick up where you left off: Coffee with Matt...
-                </Typo>
-
-                {/* Main prompt heading */}
-                <Typo style={styles.mainPrompt} size={32}>
-                  What do you want to remember?
-                </Typo>
-
-                {/* Quick action buttons - scrolling horizontally */}
-                <View style={styles.quickActionsWrapper}>
-                  <Animated.View
-                    onLayout={e => {
-                      const w = e.nativeEvent.layout.width;
-                      // total width is the tripled content; single set width is total / 3
-                      if (w && w !== totalQuickWidth) {
-                        setTotalQuickWidth(w);
-                        setSingleQuickWidth(Math.round(w / 3));
-                      }
-                    }}
-                    style={[
-                      styles.quickActionsAnimated,
-                      {
-                        transform: [{ translateX: scrollX }],
-                      },
-                    ]}
-                  >
-                    {[...QUICK_ACTIONS, ...QUICK_ACTIONS, ...QUICK_ACTIONS].map((action, index) => (
-                      <TouchableOpacity
-                        key={index}
-                        style={styles.quickActionButton}
-                        onPress={() => console.log(`${action} pressed`)}
-                      >
-                        <Typo size={13} style={styles.quickActionText}>{action}</Typo>
-                      </TouchableOpacity>
-                    ))}
-                  </Animated.View>
-                </View>
-              </Animated.View>
-            )}
-
-            {/* Chat messages */}
-            <View style={{paddingVertical: spacingY._20}}>
-              {messages.map(m => {
-              const displayText = m.parts
+          {/* Chat messages */}
+          <View style={{paddingVertical: spacingY._20}}>
+            {messages.map(m => {
+              const fullText = m.parts
                 .filter(part => part.type === 'text')
                 .map(part => part.text)
                 .join('')
-                .replace(/MEMORY_DATA:\s*{.*}/, '')
                 .trim();
-
+              
+              // Strip MEMORY_DATA from assistant messages
+              const displayText = m.role === 'assistant' ? stripMemoryData(fullText) : fullText;
+              
               return (
                 <View
                   key={m.id}
@@ -372,78 +405,121 @@ export default function ChatScreen() {
                 </View>
               );
             })}
-            </View>
-            
-
-            {/* Saving indicator */}
-            {isSavingMemory && (
-              <View style={styles.savingIndicator}>
-                <ActivityIndicator size="small" color={colors.brown.dark} />
-                <Text style={styles.savingText}>Saving memory...</Text>
-              </View>
-            )}
-
-            {/* Saved memory cards */}
-            {savedMemories.map((memory, index) => (
-              <View key={memory.id || index} style={styles.memoryCard}>
-                <Text style={styles.memoryTimestamp}>
-                  Today, {new Date(memory.created_at).toLocaleTimeString('en-US', {
-                    hour: 'numeric',
-                    minute: '2-digit',
-                  })}
-                </Text>
-                <Text style={styles.memoryText} numberOfLines={2}>
-                  {memory.text}
-                </Text>
-                <View style={styles.memoryCategoryBadge}>
-                  <Text style={styles.memoryCategoryText}>
-                    {memory.category || 'General'}
-                  </Text>
-                </View>
-              </View>
-            ))}
-          </ScrollView>
-
+          </View>
           
 
-          {/* Input area */}
-          <View style={[
-            styles.inputContainer,
-            // keep input padding consistent so the input itself doesn't jump when keyboard opens
-            { paddingBottom: hasContent ? spacingY._16 : spacingY._16 },
-          ]}>
-            <View style={styles.inputWrapper}>
-              <TextInput
-                style={[styles.textInput, {fontSize: scale(15)}]}
-                placeholder="Create a new memory..."
-                
-                placeholderTextColor={colors.brown.medium}
-                value={input}
-                onChangeText={setInput}
-                multiline
-                maxLength={500}
-              />
-              <Pressable
-                onPress={handleSend}
-                style={({ pressed }) => [
-                  styles.sendButton,
-                  pressed && styles.sendButtonPressed,
-                ]}
-              >
-                {input.trim() ? (
-                  <View style={styles.micButton}>
-                    <Ionicons name="send" size={20} color={colors.brown.darkest} />
-                  </View>
-                ) : (
-                  <View style={styles.micButton}>
-                    <Ionicons name="mic" size={20} color={colors.brown.darkest} />
+          {/* Saving indicator */}
+          {isSavingMemory && (
+            <View style={styles.savingIndicator}>
+              <ActivityIndicator size="small" color={colors.brown.dark} />
+              <Text style={styles.savingText}>Saving memory...</Text>
+            </View>
+          )}
+
+          {/* Saved memory cards */}
+          {savedMemories.map((memory, index) => (
+            <View key={memory.id || index} style={styles.memoryCard}>
+              <Text style={styles.memoryTimestamp}>
+                Today, {new Date(memory.created_at).toLocaleTimeString('en-US', {
+                  hour: 'numeric',
+                  minute: '2-digit',
+                })}
+              </Text>
+              <Text style={styles.memoryText} numberOfLines={2}>
+                {memory.text}
+              </Text>
+              <View style={styles.memoryCategoryBadge}>
+                <Text style={styles.memoryCategoryText}>
+                  {memory.category || 'General'}
+                </Text>
+              </View>
+            </View>
+          ))}
+        </ScrollView>
+
+        {/* Save Memory Popup */}
+        {pendingMemory && (
+          <View style={styles.savePopupOverlay}>
+            <View style={styles.savePopup}>
+              <Typo size={16} fontWeight={600} style={styles.savePopupTitle}>
+                Save this memory?
+              </Typo>
+              
+              <View style={styles.savePopupPreview}>
+                <Text style={styles.savePopupText} numberOfLines={3}>
+                  {pendingMemory.memoryText}
+                </Text>
+                {pendingMemory.category && (
+                  <View style={styles.memoryCategoryBadge}>
+                    <Text style={styles.memoryCategoryText}>
+                      {pendingMemory.category}
+                    </Text>
                   </View>
                 )}
-              </Pressable>
+              </View>
+
+              <View style={styles.savePopupButtons}>
+                <TouchableOpacity
+                  style={[styles.savePopupButton, styles.savePopupButtonSecondary]}
+                  onPress={() => {
+                    setPendingMemory(null);
+                    // User can continue chatting
+                  }}
+                >
+                  <Typo size={14} fontWeight={500}>Keep chatting</Typo>
+                </TouchableOpacity>
+                
+                <TouchableOpacity
+                  style={[styles.savePopupButton, styles.savePopupButtonPrimary]}
+                  onPress={() => {
+                    saveMemory(pendingMemory);
+                    setPendingMemory(null);
+                  }}
+                >
+                  <Typo size={14} fontWeight={600} style={{color: colors.neutral[100]}}>
+                    Save memory
+                  </Typo>
+                </TouchableOpacity>
+              </View>
             </View>
           </View>
-        </KeyboardAvoidingView>
-      </TouchableWithoutFeedback>
+        )}
+
+        {/* Input area */}
+        <View style={[
+          styles.inputContainer,
+          { paddingBottom: hasContent ? spacingY._16 : spacingY._16 },
+        ]}>
+          <View style={styles.inputWrapper}>
+            <TextInput
+              style={[styles.textInput, {fontSize: scale(15)}]}
+              placeholder="Create a new memory..."
+              placeholderTextColor={colors.brown.medium}
+              value={input}
+              onChangeText={setInput}
+              multiline
+              maxLength={500}
+            />
+            <Pressable
+              onPress={handleSend}
+              style={({ pressed }) => [
+                styles.sendButton,
+                pressed && styles.sendButtonPressed,
+              ]}
+            >
+              {input.trim() ? (
+                <View style={styles.micButton}>
+                  <Ionicons name="send" size={20} color={colors.brown.darkest} />
+                </View>
+              ) : (
+                <View style={styles.micButton}>
+                  <Ionicons name="mic" size={20} color={colors.brown.darkest} />
+                </View>
+              )}
+            </Pressable>
+          </View>
+        </View>
+      </KeyboardAvoidingView>
     </View>
   );
 }
@@ -490,15 +566,14 @@ const styles = StyleSheet.create({
     top: (width * 0.15),
     left: -(width * 0.2),
     borderRadius: width * 2.4,
-    // put the background behind other content so it doesn't cover the quick actions
     zIndex: -1,
-    // on Android zIndex may need elevation to affect stacking; keep it low so it stays behind
     elevation: 0,
   },
   scrollView: {
     flex: 1,
   },
   scrollViewContent: {
+    flexGrow: 1,
     paddingHorizontal: spacingX._20,
     paddingBottom: spacingY._20,
   },
@@ -525,7 +600,6 @@ mainPrompt: {
 quickActionsWrapper: {
   height: scale(50),
   overflow: 'hidden',
-  zIndex: 2,
   alignItems: 'center',
   marginTop: spacingY._8,
 },
@@ -575,6 +649,60 @@ quickActionsWrapper: {
     color: colors.brown.darkest,
     lineHeight: typography.size.base * typography.lineHeight.normal,
   },
+  savePopupOverlay: {
+  position: 'absolute',
+  bottom: 100,
+  left: spacingX._20,
+  right: spacingX._20,
+  zIndex: 100,
+},
+savePopup: {
+  backgroundColor: colors.neutral[100],
+  borderRadius: radius._16,
+  padding: spacingX._20,
+  shadowColor: '#000',
+  shadowOffset: { width: 0, height: 4 },
+  shadowOpacity: 0.15,
+  shadowRadius: 12,
+  elevation: 8,
+  borderWidth: 1,
+  borderColor: colors.brown.light,
+},
+savePopupTitle: {
+  color: colors.brown.darkest,
+  marginBottom: spacingY._12,
+},
+savePopupPreview: {
+  backgroundColor: colors.neutral[200],
+  padding: spacingX._12,
+  borderRadius: radius._8,
+  marginBottom: spacingY._16,
+  gap: spacingY._8,
+},
+savePopupText: {
+  fontFamily: typography.sans,
+  fontSize: typography.size.sm,
+  color: colors.brown.darkest,
+  lineHeight: typography.size.sm * 1.4,
+},
+savePopupButtons: {
+  flexDirection: 'row',
+  gap: spacingX._12,
+},
+savePopupButton: {
+  flex: 1,
+  paddingVertical: spacingY._12,
+  borderRadius: radius._8,
+  alignItems: 'center',
+},
+savePopupButtonSecondary: {
+  backgroundColor: colors.neutral[200],
+  borderWidth: 1,
+  borderColor: colors.brown.medium,
+},
+savePopupButtonPrimary: {
+  backgroundColor: colors.brown.dark,
+},
   savingIndicator: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -590,7 +718,6 @@ quickActionsWrapper: {
     backgroundColor: colors.neutral[300],
     padding: spacingX._16,
     borderRadius: radius._12,
-    marginTop: spacingY._16,
   },
   memoryTimestamp: {
     fontFamily: typography.sans,
