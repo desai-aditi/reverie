@@ -1,4 +1,4 @@
-import { colors } from '@/constants/theme';
+import { colors, spacingX } from '@/constants/theme';
 import { ScreenWrapperProps } from '../types/components';
 import { scale } from '@/utils/styling';
 import React from 'react';
@@ -15,7 +15,7 @@ export default function ScreenWrapper({
 
   return (
     <View
-      style={[styles.wrapper, { paddingTop, paddingHorizontal: scale(36), ...(style as ViewStyle) }]}
+      style={[styles.wrapper, { paddingTop, paddingHorizontal: spacingX._20, ...(style as ViewStyle) }]}
     >
       <StatusBar barStyle={barStyle} />
       {children}

@@ -3,7 +3,7 @@ import { useChat } from '@ai-sdk/react';
 import { DefaultChatTransport } from 'ai';
 import { fetch as expoFetch } from 'expo/fetch';
 import { useState, useEffect, useRef } from 'react';
-import { router } from 'expo-router';
+import { router, useNavigation } from 'expo-router';
 import {
   View,
   TextInput,
@@ -33,11 +33,13 @@ import {
 import ScreenWrapper from '@/components/ScreenWrapper';
 import Typo from '@/components/Typo';
 import { scale } from '@/utils/styling';
+import Header from '@/components/Header';
 
 const QUICK_ACTIONS = ['Memories', 'Memory graph', 'Recent memories'];
 const { width, height } = Dimensions.get('window');
 
 export default function ChatScreen() {
+  const navigation = useNavigation();
   const [input, setInput] = useState('');
   const [isSavingMemory, setIsSavingMemory] = useState(false);
   const [savedMemories, setSavedMemories] = useState<any[]>([]);
@@ -284,15 +286,7 @@ export default function ChatScreen() {
         keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 20}
       >
         {/* Header */}
-        <View style={styles.header}>
-          <View style={styles.headerContent}>
-            <TouchableOpacity onPress={() => console.log('Menu pressed')}>
-              <Ionicons name="menu" size={24} color={colors.brown.darkest} />
-            </TouchableOpacity>
-            <Typo fontWeight={500} size={18}>Good morning, Aditi</Typo>
-            <View style={styles.headerSpacer} />
-          </View>
-        </View>
+        <Header></Header>
 
         {/* Background Circle - only show when empty state is active (before first user message) */}
         {!hasSentFirstMessage && (
@@ -364,7 +358,7 @@ export default function ChatScreen() {
                     <TouchableOpacity
                       key={index}
                       style={styles.quickActionButton}
-                      onPress={() => console.log(`${action} pressed`)}
+                      onPress={() => router.push('/view')}
                     >
                       <Typo size={13} style={styles.quickActionText}>{action}</Typo>
                     </TouchableOpacity>
@@ -547,22 +541,11 @@ const styles = StyleSheet.create({
   keyboardAvoidingView: {
     flex: 1,
   },
-  header: {
-    paddingHorizontal: scale(25),
-  },
-  headerContent: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  headerSpacer: {
-    width: 24,
-  },
   circleBackground: {
     position: 'absolute',
     width: width * 1.4,
     height: width  * 1.4,
-    backgroundColor: colors.neutral[200],
+    backgroundColor: colors.neutral[300],
     top: (width * 0.15),
     left: -(width * 0.2),
     borderRadius: width * 2.4,

@@ -10,6 +10,7 @@ export type ScreenWrapperProps = {
 export type TypoProps = {
   size?: number;
   color?: string;
+  family?: string;
   fontWeight?: TextStyle["fontWeight"];
   children: any | null;
   style?: TextStyle;
