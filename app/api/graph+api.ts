@@ -15,60 +15,59 @@ interface GraphNode {
 interface GraphEdge {
   source: string;
   target: string;
-  type: 'has_person' | 'same_category' | 'connected' | 'related';
+  type: 'has_person' | 'same_category' | 'connected';
   strength: number;
 }
 
-export async function GET(req: Request) {
+// Expo Router API route handler
+export async function GET(request: Request) {
   console.log('📊 Graph data request received');
+  console.log('Request URL:', request.url);
   
   try {
-    const url = new URL(req.url);
-    const groupBy = url.searchParams.get('groupBy') || 'people'; // 'people', 'category', 'mixed'
+    const url = new URL(request.url);
+    const groupBy = url.searchParams.get('groupBy') || 'people';
     const limit = parseInt(url.searchParams.get('limit') || '200');
     
-    // Fetch memories with all metadata
+    console.log(`Fetching graph data: groupBy=${groupBy}, limit=${limit}`);
+    
+    // Fetch memories
     const { data: memories, error: memoriesError } = await supabase
       .from('memories')
       .select('*')
       .order('created_at', { ascending: false })
       .limit(limit);
     
-    if (memoriesError) throw memoriesError;
-    if (!memories) throw new Error('No memories found');
-    
-    // Generate connections dynamically using similarity and shared people
-    const connections: Array<{
-      memory_id_1: string;
-      memory_id_2: string;
-      connection_type: string;
-      strength: number;
-    }> = [];
-    
-    // For each memory, find related memories using our smart function
-    for (const memory of memories.slice(0, 50)) { // Limit for performance
-      const { data: related } = await supabase
-        .rpc('find_related_memories', {
-          memory_id_param: memory.id,
-          similarity_threshold: 0.6,
-          max_results: 5
-        });
-      
-      if (related) {
-        for (const rel of related) {
-          connections.push({
-            memory_id_1: memory.id,
-            memory_id_2: rel.related_memory_id,
-            connection_type: rel.connection_type,
-            strength: rel.strength
-          });
-        }
-      }
+    if (memoriesError) {
+      console.error('❌ Supabase error:', memoriesError);
+      return Response.json(
+        {
+          success: false,
+          error: 'Database query failed',
+          details: memoriesError.message
+        },
+        { status: 500 }
+      );
     }
+    
+    if (!memories || memories.length === 0) {
+      console.log('⚠️ No memories found');
+      return Response.json({
+        success: true,
+        graph: {
+          nodes: [],
+          edges: [],
+          metadata: { totalMemories: 0, totalPeople: 0, groupBy }
+        }
+      });
+    }
+    
+    console.log(`Found ${memories.length} memories`);
     
     const nodes: GraphNode[] = [];
     const edges: GraphEdge[] = [];
-    const peopleMap = new Map<string, number>(); // Track person frequency
+    const peopleMap = new Map<string, number>();
+    const categoryMap = new Map<string, number>();
     
     // Create memory nodes
     for (const memory of memories) {
@@ -78,7 +77,8 @@ export async function GET(req: Request) {
         label: memory.title || memory.text.substring(0, 50),
         category: memory.category,
         people: memory.people || [],
-        size: 10,
+        size: 5,
+        color: '#8B7355',
         metadata: {
           text: memory.text,
           location: memory.location,
@@ -90,22 +90,27 @@ export async function GET(req: Request) {
       });
       
       // Track people frequency
-      if (memory.people) {
+      if (memory.people && Array.isArray(memory.people)) {
         for (const person of memory.people) {
           peopleMap.set(person, (peopleMap.get(person) || 0) + 1);
         }
       }
+      
+      // Track category frequency
+      if (memory.category) {
+        categoryMap.set(memory.category, (categoryMap.get(memory.category) || 0) + 1);
+      }
     }
     
-    // Create person nodes (if groupBy includes people)
+    // Create person nodes
     if (groupBy === 'people' || groupBy === 'mixed') {
       for (const [person, count] of peopleMap.entries()) {
         nodes.push({
           id: `person-${person}`,
           type: 'person',
           label: person,
-          size: 10 + count * 2, // Larger nodes for people with more memories
-          color: '#4F46E5', // Indigo for people
+          size: 10 + count * 2,
+          color: '#4F46E5',
           metadata: { memoryCount: count }
         });
         
@@ -123,15 +128,8 @@ export async function GET(req: Request) {
       }
     }
     
-    // Create category nodes (if groupBy includes category)
+    // Create category nodes
     if (groupBy === 'category' || groupBy === 'mixed') {
-      const categoryMap = new Map<string, number>();
-      for (const memory of memories) {
-        if (memory.category) {
-          categoryMap.set(memory.category, (categoryMap.get(memory.category) || 0) + 1);
-        }
-      }
-      
       const categoryColors: { [key: string]: string } = {
         personal: '#EC4899',
         work: '#3B82F6',
@@ -169,50 +167,51 @@ export async function GET(req: Request) {
       }
     }
     
-    // Add memory-to-memory connections
-    if (connections) {
-      for (const conn of connections) {
-        edges.push({
-          source: conn.memory_id_1,
-          target: conn.memory_id_2,
-          type: 'connected',
-          strength: conn.strength
-        });
+    // Memory-to-memory connections based on shared people
+    for (let i = 0; i < memories.length; i++) {
+      for (let j = i + 1; j < memories.length; j++) {
+        const mem1 = memories[i];
+        const mem2 = memories[j];
+        
+        if (mem1.people && mem2.people && Array.isArray(mem1.people) && Array.isArray(mem2.people)) {
+          const sharedPeople = mem1.people.filter((p: string) => mem2.people.includes(p));
+          if (sharedPeople.length > 0) {
+            edges.push({
+              source: mem1.id,
+              target: mem2.id,
+              type: 'connected',
+              strength: 0.4 + (sharedPeople.length * 0.1)
+            });
+          }
+        }
       }
     }
     
     console.log(`✅ Graph generated: ${nodes.length} nodes, ${edges.length} edges`);
     
-    return new Response(
-      JSON.stringify({
-        success: true,
-        graph: {
-          nodes,
-          edges,
-          metadata: {
-            totalMemories: memories.length,
-            totalPeople: peopleMap.size,
-            groupBy
-          }
+    return Response.json({
+      success: true,
+      graph: {
+        nodes,
+        edges,
+        metadata: {
+          totalMemories: memories.length,
+          totalPeople: peopleMap.size,
+          totalCategories: categoryMap.size,
+          groupBy
         }
-      }),
-      {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' }
       }
-    );
+    });
+    
   } catch (error) {
     console.error('❌ Graph data error:', error);
-    return new Response(
-      JSON.stringify({
+    return Response.json(
+      {
         success: false,
         error: 'Failed to generate graph data',
         details: error instanceof Error ? error.message : 'Unknown error'
-      }),
-      {
-        status: 500,
-        headers: { 'Content-Type': 'application/json' }
-      }
+      },
+      { status: 500 }
     );
   }
 }

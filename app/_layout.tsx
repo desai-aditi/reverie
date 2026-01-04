@@ -18,7 +18,7 @@ function CustomDrawerContent(props: any) {
         style={[styles.closeButton, { top: insets.top + 16 }]}
         onPress={() => props.navigation.closeDrawer()}
       >
-        <Ionicons name="close" size={32} color="#2C2C2C" />
+        <Ionicons name="close" size={32} color={colors.brown.darkest} />
       </TouchableOpacity>
 
       <DrawerContentScrollView 
@@ -70,6 +70,11 @@ export default function Layout() {
           backgroundColor: colors.neutral[400],
           width: scale(250),
         },
+        // Use theme tints for drawer items
+        drawerActiveTintColor: colors.brown.darkest,
+        drawerInactiveTintColor: colors.brown.medium,
+        drawerActiveBackgroundColor: colors.brown.light,
+        drawerInactiveBackgroundColor: 'transparent',
         drawerLabelStyle: {
           fontSize: scale(14),
           fontWeight: "400",
@@ -90,8 +95,15 @@ export default function Layout() {
       <Drawer.Screen
         name="view"
         options={{
-          drawerLabel: "View Memories",
-          title: "View Memories",
+          drawerLabel: "Memory List",
+          title: "Memory List",
+        }}
+      />
+      <Drawer.Screen
+        name="graph"
+        options={{
+          drawerLabel: "Memory Graph",
+          title: "Memory Graph",
         }}
       />
     </Drawer>
@@ -118,7 +130,7 @@ const styles = StyleSheet.create({
   },
   itemText: {
     fontSize: 18,
-    color: colors.brown.darkest,
+    color: colors.brown.medium,
   },
   versionContainer: {
     paddingHorizontal: 20,
@@ -128,6 +140,10 @@ const styles = StyleSheet.create({
   },
   versionText: {
     fontSize: 14,
-    color: "#999",
+    color: colors.brown.medium,
   },
+  userSection: {
+    paddingTop: spacingY._8,
+    gap: spacingY._8,
+  }
 });

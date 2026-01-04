@@ -1,5 +1,5 @@
 import React  from 'react';
-import { colors, spacingX } from '@/constants/theme';
+import { colors, spacingX, spacingY } from '@/constants/theme';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from 'expo-router';
 import { DrawerActions } from '@react-navigation/native';
@@ -22,7 +22,8 @@ export default function Header() {
 }
 const styles = StyleSheet.create({
   header: {
-    paddingHorizontal: spacingX._20
+    paddingHorizontal: spacingX._20,
+    paddingBottom: spacingY._20,
   },
   headerContent: {
     flexDirection: 'row',

@@ -13,7 +13,10 @@ const VALID_CATEGORIES = [
   'finance',
   'learning',
   'travel',
-  'food'
+  'food',
+  'family',
+  'relationships',
+  'goals', 'hobby',
 ] as const;
 
 const SaveMemorySchema = z.object({

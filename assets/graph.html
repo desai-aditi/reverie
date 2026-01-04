@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Memory Graph</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Work+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+    
+    body {
+      font-family: 'Work Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      overflow: hidden;
+      background-color: #FDFCF7;
+      touch-action: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    
+    #graph {
+      width: 100vw;
+      height: 100vh;
+      background-color: #FDFCF7;
+    }
+    
+    .node circle {
+      stroke: #FFFFFF;
+      stroke-width: 3px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      filter: drop-shadow(0 2px 4px rgba(59, 42, 34, 0.15));
+    }
+    
+    .node circle:active {
+      stroke-width: 4px;
+      filter: drop-shadow(0 4px 8px rgba(59, 42, 34, 0.25));
+    }
+    
+    .node.memory circle {
+      fill: #5A463C;
+    }
+    
+    .node.person circle {
+      fill: #A7B8A8;
+    }
+    
+    .node.category circle {
+      stroke-width: 3px;
+    }
+    
+    .node text {
+      font-family: 'Work Sans', sans-serif;
+      font-size: 12px;
+      font-weight: 600;
+      pointer-events: none;
+      text-anchor: middle;
+      fill: #3B2A22;
+      user-select: none;
+      paint-order: stroke;
+      stroke: #FDFCF7;
+      stroke-width: 3px;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    
+    .node .label {
+      font-weight: 600;
+    }
+    
+    .node .description {
+      font-size: 10px;
+      font-weight: 400;
+      fill: #5A463C;
+      opacity: 0.8;
+    }
+    
+    .link {
+      stroke: #8A766C;
+      stroke-opacity: 0.45;
+      stroke-width: 2.5px;
+    }
+    
+    .link.has_person {
+      stroke: #A7B8A8;
+      stroke-opacity: 0.6;
+      stroke-width: 3px;
+    }
+    
+    .link.same_category {
+      stroke: #E6C98D;
+      stroke-opacity: 0.55;
+      stroke-width: 3px;
+    }
+    
+    .link.connected {
+      stroke: #8A766C;
+      stroke-opacity: 0.35;
+      stroke-width: 2px;
+    }
+
+    #status {
+      position: absolute;
+      top: 16px;
+      left: 16px;
+      background: rgba(255, 255, 255, 0.95);
+      padding: 10px 16px;
+      border-radius: 12px;
+      font-size: 13px;
+      font-weight: 500;
+      color: #5A463C;
+      border: 1px solid #E8E3DC;
+      box-shadow: 0 2px 8px rgba(59, 42, 34, 0.1);
+      z-index: 1000;
+      font-family: 'Work Sans', sans-serif;
+    }
+
+    #zoomControls {
+      position: absolute;
+      bottom: 24px;
+      right: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      z-index: 1000;
+    }
+
+    .zoomButton {
+      width: 48px;
+      height: 48px;
+      background: rgba(255, 255, 255, 0.95);
+      border: 1px solid #E8E3DC;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
+      font-weight: 600;
+      color: #3B2A22;
+      cursor: pointer;
+      box-shadow: 0 2px 8px rgba(59, 42, 34, 0.1);
+      transition: all 0.2s ease;
+      font-family: 'Work Sans', sans-serif;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .zoomButton:active {
+      transform: scale(0.95);
+      background: #F9F5E9;
+    }
+
+    .zoomButton.fit {
+      font-size: 18px;
+    }
+
+    .pulse {
+      animation: pulse 1.5s ease-in-out infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.6; }
+    }
+  </style>
+</head>
+<body>
+  <div id="status">Initializing...</div>
+  <svg id="graph"></svg>
+  
+  <div id="zoomControls">
+    <div class="zoomButton" id="zoomIn">+</div>
+    <div class="zoomButton" id="zoomOut">−</div>
+    <div class="zoomButton fit" id="zoomFit">⊡</div>
+  </div>
+
+  <script>
+    // Logging helper
+    function log(message) {
+      console.log(message);
+      if (window.ReactNativeWebView) {
+        window.ReactNativeWebView.postMessage(JSON.stringify({
+          type: 'log',
+          message: message
+        }));
+      }
+    }
+
+    function sendError(error) {
+      console.error(error);
+      if (window.ReactNativeWebView) {
+        window.ReactNativeWebView.postMessage(JSON.stringify({
+          type: 'error',
+          error: error
+        }));
+      }
+    }
+
+    // Status display
+    const statusEl = document.getElementById('status');
+    function setStatus(text, isPulsing = false) {
+      statusEl.textContent = text;
+      if (isPulsing) {
+        statusEl.classList.add('pulse');
+      } else {
+        statusEl.classList.remove('pulse');
+      }
+      log('Status: ' + text);
+    }
+
+    // Graph setup
+    const svg = d3.select('#graph');
+    const width = window.innerWidth;
+    const height = window.innerHeight;
+    
+    svg.attr('width', width).attr('height', height);
+
+    // Create graph container groups
+    const container = svg.append('g');
+    const linkGroup = container.append('g').attr('class', 'links');
+    const nodeGroup = container.append('g').attr('class', 'nodes');
+
+    // Zoom behavior
+    const zoom = d3.zoom()
+      .scaleExtent([0.3, 3])
+      .on('zoom', (event) => {
+        container.attr('transform', event.transform);
+      });
+    
+    svg.call(zoom);
+
+    // Zoom controls
+    document.getElementById('zoomIn').addEventListener('click', () => {
+      svg.transition().duration(300).call(zoom.scaleBy, 1.3);
+    });
+
+    document.getElementById('zoomOut').addEventListener('click', () => {
+      svg.transition().duration(300).call(zoom.scaleBy, 0.7);
+    });
+
+    document.getElementById('zoomFit').addEventListener('click', () => {
+      fitToView();
+    });
+
+    let simulation;
+    let currentData = null;
+
+    // Fit graph to view
+    function fitToView() {
+      if (!currentData || !currentData.nodes.length) return;
+
+      const bounds = {
+        minX: Infinity,
+        maxX: -Infinity,
+        minY: Infinity,
+        maxY: -Infinity
+      };
+
+      currentData.nodes.forEach(node => {
+        if (node.x < bounds.minX) bounds.minX = node.x;
+        if (node.x > bounds.maxX) bounds.maxX = node.x;
+        if (node.y < bounds.minY) bounds.minY = node.y;
+        if (node.y > bounds.maxY) bounds.maxY = node.y;
+      });
+
+      const graphWidth = bounds.maxX - bounds.minX;
+      const graphHeight = bounds.maxY - bounds.minY;
+      const centerX = (bounds.minX + bounds.maxX) / 2;
+      const centerY = (bounds.minY + bounds.maxY) / 2;
+
+      const padding = 80;
+      const scale = Math.min(
+        (width - padding) / graphWidth,
+        (height - padding) / graphHeight
+      ) * 0.85;
+
+      const transform = d3.zoomIdentity
+        .translate(width / 2, height / 2)
+        .scale(scale)
+        .translate(-centerX, -centerY);
+
+      svg.transition()
+        .duration(750)
+        .call(zoom.transform, transform);
+    }
+
+    // Category colors matching your theme
+    const categoryColors = {
+      personal: '#D4C0ED',
+      family: '#D9A282',
+      friends: '#A7B8A8',
+      work: '#5A463C',
+      ideas: '#E6C98D',
+      food: '#E6C98D',
+      general: '#E8E3DC',
+      health: '#D9A282',
+      finance: '#A7B8A8',
+      learning: '#D4C0ED',
+      travel: '#E6C98D',
+      todo: '#A7B8A8'
+    };
+
+    // Initialize the graph
+    function initGraph(graphData) {
+      try {
+        setStatus(`Rendering ${graphData.nodes.length} nodes...`, true);
+        log(`Initializing graph with ${graphData.nodes.length} nodes and ${graphData.links.length} links`);
+        
+        currentData = graphData;
+
+        // Clear existing graph before rendering new one
+        linkGroup.selectAll('*').remove();
+        nodeGroup.selectAll('*').remove();
+
+        // Calculate appropriate node sizes for mobile
+        const baseMemorySize = 20;
+        const basePersonSize = 32;
+        const baseCategorySize = 38;
+
+        // Determine view mode from the data (check what types of nodes we have)
+        const hasPersonNodes = graphData.nodes.some(n => n.type === 'person');
+        const hasCategoryNodes = graphData.nodes.some(n => n.type === 'category');
+        const viewMode = hasPersonNodes && !hasCategoryNodes ? 'people' 
+                       : !hasPersonNodes && hasCategoryNodes ? 'category'
+                       : 'mixed';
+
+        log(`View mode detected: ${viewMode}`);
+
+        // Update node sizes and descriptions
+        graphData.nodes.forEach(node => {
+          if (node.type === 'memory') {
+            node.displaySize = baseMemorySize;
+            // Never show descriptions for memory nodes to reduce clutter
+            node.description = '';
+          } else if (node.type === 'person') {
+            const count = node.metadata?.memoryCount || 0;
+            node.displaySize = basePersonSize + count * 2;
+            // Only show person descriptions in people view (not mixed)
+            if (viewMode === 'people') {
+              node.description = `${count} ${count === 1 ? 'memory' : 'memories'}`;
+            } else {
+              node.description = '';
+            }
+          } else if (node.type === 'category') {
+            const count = node.metadata?.memoryCount || 0;
+            node.displaySize = baseCategorySize + count * 2;
+            // Only show category descriptions in category view (not mixed)
+            if (viewMode === 'category') {
+              node.description = `${count} ${count === 1 ? 'memory' : 'memories'}`;
+            } else {
+              node.description = '';
+            }
+            // Apply category colors from theme
+            const categoryKey = node.label.toLowerCase();
+            node.color = categoryColors[categoryKey] || categoryColors.general;
+          }
+        });
+
+        // Create force simulation - closer grouping with boundaries
+        const boundarySize = height * 0.8; // 70% of smallest dimension
+        
+        simulation = d3.forceSimulation(graphData.nodes)
+          .force('link', d3.forceLink(graphData.links)
+            .id(d => d.id)
+            .distance(d => {
+              if (d.type === 'has_person') return 65;
+              if (d.type === 'same_category') return 75;
+              return 95;
+            })
+            .strength(d => (d.strength || 0.5) * 1.3))
+          .force('charge', d3.forceManyBody()
+            .strength(d => {
+              if (d.type === 'person') return -300;
+              if (d.type === 'category') return -350;
+              return -180;
+            }))
+          .force('center', d3.forceCenter(width / 2, height / 2))
+          .force('collision', d3.forceCollide()
+            .radius(d => {
+              // Add extra space for text based on whether description is shown
+              const textPadding = d.description ? 20 : 12;
+              return (d.displaySize || 20) + textPadding;
+            })
+            .strength(0.9))
+          // Add boundary force to keep nodes within viewport
+          .force('boundary', () => {
+            const centerX = width / 2;
+            const centerY = height / 2;
+            const maxRadius = boundarySize / 2;
+            
+            graphData.nodes.forEach(node => {
+              const dx = node.x - centerX;
+              const dy = node.y - centerY;
+              const distance = Math.sqrt(dx * dx + dy * dy);
+              
+              if (distance > maxRadius) {
+                const angle = Math.atan2(dy, dx);
+                node.x = centerX + Math.cos(angle) * maxRadius;
+                node.y = centerY + Math.sin(angle) * maxRadius;
+                // Dampen velocity when hitting boundary
+                node.vx *= 0.5;
+                node.vy *= 0.5;
+              }
+            });
+          });
+
+        // Create links
+        const links = linkGroup.selectAll('line')
+          .data(graphData.links)
+          .join('line')
+          .attr('class', d => `link ${d.type}`)
+          .attr('stroke-width', d => Math.sqrt(d.strength) * 2.5);
+
+        // Create nodes
+        const nodes = nodeGroup.selectAll('g')
+          .data(graphData.nodes)
+          .join('g')
+          .attr('class', d => `node ${d.type}`)
+          .call(drag(simulation));
+
+        // Add circles to nodes
+        nodes.append('circle')
+          .attr('r', d => d.displaySize || 20)
+          .attr('fill', d => d.color || '#5A463C')
+          .on('click', (event, d) => {
+            event.stopPropagation();
+            log(`Node clicked: ${d.label}`);
+            if (window.ReactNativeWebView) {
+              window.ReactNativeWebView.postMessage(JSON.stringify({
+                type: 'nodeClick',
+                node: d
+              }));
+            }
+          });
+
+        // Add labels (main text)
+        nodes.append('text')
+          .attr('class', 'label')
+          .text(d => {
+            if (d.label.length > 12) {
+              return d.label.substring(0, 12) + '...';
+            }
+            return d.label;
+          })
+          .attr('dy', d => (d.displaySize || 20) + 18);
+
+        // Add descriptions (below label) - only if description exists
+        nodes.filter(d => d.description && d.description.length > 0)
+          .append('text')
+          .attr('class', 'description')
+          .text(d => d.description)
+          .attr('dy', d => (d.displaySize || 20) + 32);
+
+        // Update positions on each tick
+        simulation.on('tick', () => {
+          links
+            .attr('x1', d => d.source.x)
+            .attr('y1', d => d.source.y)
+            .attr('x2', d => d.target.x)
+            .attr('y2', d => d.target.y);
+
+          nodes.attr('transform', d => `translate(${d.x},${d.y})`);
+        });
+
+        // After simulation stabilizes, fit to view and report ready
+        simulation.on('end', () => {
+          setStatus(`${graphData.nodes.length} memories`, false);
+          setTimeout(() => fitToView(), 100);
+          if (window.ReactNativeWebView) {
+            window.ReactNativeWebView.postMessage(JSON.stringify({
+              type: 'graphReady'
+            }));
+          }
+        });
+
+        // Force end after a timeout and fit to view
+        setTimeout(() => {
+          setStatus(`${graphData.nodes.length} memories`, false);
+          fitToView();
+          if (window.ReactNativeWebView) {
+            window.ReactNativeWebView.postMessage(JSON.stringify({
+              type: 'graphReady'
+            }));
+          }
+        }, 2500);
+
+      } catch (error) {
+        setStatus('Error rendering graph', false);
+        sendError(error.message);
+      }
+    }
+
+    // Drag behavior optimized for touch
+    function drag(simulation) {
+      let dragStartTime;
+      let hasMoved = false;
+
+      function dragstarted(event) {
+        dragStartTime = Date.now();
+        hasMoved = false;
+        if (!event.active) simulation.alphaTarget(0.3).restart();
+        event.subject.fx = event.subject.x;
+        event.subject.fy = event.subject.y;
+      }
+      
+      function dragged(event) {
+        hasMoved = true;
+        event.subject.fx = event.x;
+        event.subject.fy = event.y;
+      }
+      
+      function dragended(event) {
+        if (!event.active) simulation.alphaTarget(0);
+        event.subject.fx = null;
+        event.subject.fy = null;
+      }
+      
+      return d3.drag()
+        .on('start', dragstarted)
+        .on('drag', dragged)
+        .on('end', dragended);
+    }
+
+    // Handle messages from React Native
+    window.addEventListener('message', (event) => {
+      try {
+        const data = JSON.parse(event.data);
+        log(`Received message: ${data.type}`);
+        
+        if (data.type === 'initGraph' && data.graphData) {
+          initGraph(data.graphData);
+        }
+      } catch (error) {
+        sendError('Error handling message: ' + error.message);
+      }
+    });
+
+    // Handle messages from React Native WebView (Android)
+    document.addEventListener('message', (event) => {
+      try {
+        const data = JSON.parse(event.data);
+        log(`Received document message: ${data.type}`);
+        
+        if (data.type === 'initGraph' && data.graphData) {
+          initGraph(data.graphData);
+        }
+      } catch (error) {
+        sendError('Error handling document message: ' + error.message);
+      }
+    });
+
+    // Window resize handler
+    let resizeTimeout;
+    window.addEventListener('resize', () => {
+      clearTimeout(resizeTimeout);
+      resizeTimeout = setTimeout(() => {
+        const newWidth = window.innerWidth;
+        const newHeight = window.innerHeight;
+        svg.attr('width', newWidth).attr('height', newHeight);
+        
+        if (simulation) {
+          simulation.force('center', d3.forceCenter(newWidth / 2, newHeight / 2));
+          simulation.alpha(0.3).restart();
+        }
+      }, 250);
+    });
+
+    // Notify React Native that WebView is ready
+    setStatus('Waiting for data...', false);
+    log('WebView initialized, waiting for graph data');
+    
+    if (window.ReactNativeWebView) {
+      window.ReactNativeWebView.postMessage(JSON.stringify({
+        type: 'webViewReady'
+      }));
+    }
+  </script>
+</body>
+</html>

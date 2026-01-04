@@ -208,7 +208,8 @@ export default function MemoriesScreen() {
 
   // Handle memory press
   const handleMemoryPress = (memoryId: string) => {
-    router.push(`/${memoryId}`);
+    // Navigate to the view route with query param to satisfy typed routes
+    router.push(`/view?memoryId=${encodeURIComponent(memoryId)}`);
   };
 
   // Handle search mode toggle
@@ -253,7 +254,7 @@ export default function MemoriesScreen() {
     return (
       <ScreenWrapper>
         <Header />
-        <ViewToggle mode={viewMode} onModeChange={setViewMode} />
+        {/* <ViewToggle mode={viewMode} onModeChange={setViewMode} /> */}
         <View style={styles.emptyState}>
           <Typo size={20} fontWeight={700} color={colors.brown.darkest}>
             No Memories Yet
@@ -280,7 +281,7 @@ export default function MemoriesScreen() {
     return (
       <ScreenWrapper>
         <Header />
-        <ViewToggle mode={viewMode} onModeChange={setViewMode} />
+        {/* <ViewToggle mode={viewMode} onModeChange={setViewMode} /> */}
         <View style={styles.errorState}>
           <Typo size={20} fontWeight={700} color={colors.accent.terracottaDark}>
             Oops!
@@ -312,7 +313,7 @@ export default function MemoriesScreen() {
     return (
       <ScreenWrapper>
         <Header />
-        <ViewToggle mode={viewMode} onModeChange={setViewMode} />
+        {/* <ViewToggle mode={viewMode} onModeChange={setViewMode} /> */}
         <View style={styles.loadingState}>
           <ActivityIndicator size="large" color={colors.brown.darkest} />
           <Typo size={14} fontWeight={400} color={colors.brown.medium}>
@@ -343,7 +344,7 @@ export default function MemoriesScreen() {
       <Header />
 
       {/* View Toggle */}
-      <ViewToggle mode={viewMode} onModeChange={setViewMode} />
+      {/* <ViewToggle mode={viewMode} onModeChange={setViewMode} /> */}
 
       {/* Search Results Summary */}
       {showSearchResults && resultsText && (
@@ -501,69 +502,69 @@ function SearchBar({
   );
 }
 
-// View Toggle Component
-interface ViewToggleProps {
-  mode: 'list' | 'graph';
-  onModeChange: (mode: 'list' | 'graph') => void;
-}
+// // View Toggle Component
+// interface ViewToggleProps {
+//   mode: 'list' | 'graph';
+//   onModeChange: (mode: 'list' | 'graph') => void;
+// }
 
-function ViewToggle({ mode, onModeChange }: ViewToggleProps) {
-  const [slideAnim] = useState(new Animated.Value(mode === 'list' ? 0 : 1));
+// function ViewToggle({ mode, onModeChange }: ViewToggleProps) {
+//   const [slideAnim] = useState(new Animated.Value(mode === 'list' ? 0 : 1));
 
-  useEffect(() => {
-    Animated.spring(slideAnim, {
-      toValue: mode === 'list' ? 0 : 1,
-      useNativeDriver: false,
-      speed: 20,
-      bounciness: 8,
-    }).start();
-  }, [mode, slideAnim]);
+//   useEffect(() => {
+//     Animated.spring(slideAnim, {
+//       toValue: mode === 'list' ? 0 : 1,
+//       useNativeDriver: false,
+//       speed: 20,
+//       bounciness: 8,
+//     }).start();
+//   }, [mode, slideAnim]);
 
-  const sliderPosition = slideAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: ['0%', '50%'],
-  });
+//   const sliderPosition = slideAnim.interpolate({
+//     inputRange: [0, 1],
+//     outputRange: ['0%', '50%'],
+//   });
 
-  return (
-    <View style={styles.toggleContainer}>
-      <Animated.View
-        style={[
-          styles.toggleSlider,
-          {
-            left: sliderPosition,
-          },
-        ]}
-      />
+//   return (
+//     <View style={styles.toggleContainer}>
+//       <Animated.View
+//         style={[
+//           styles.toggleSlider,
+//           {
+//             left: sliderPosition,
+//           },
+//         ]}
+//       />
       
-      <TouchableOpacity
-        style={styles.toggleButton}
-        onPress={() => onModeChange('list')}
-        activeOpacity={0.7}
-      >
-        <Typo 
-          size={14} 
-          fontWeight={500} 
-          color={mode === 'list' ? colors.neutral.white : colors.brown.medium}
-        >
-          List View
-        </Typo>
-      </TouchableOpacity>
-      <TouchableOpacity
-        style={styles.toggleButton}
-        onPress={() => onModeChange('graph')}
-        activeOpacity={0.7}
-      >
-        <Typo 
-          size={14} 
-          fontWeight={500} 
-          color={mode === 'graph' ? colors.neutral.white : colors.brown.medium}
-        >
-          Graph View
-        </Typo>
-      </TouchableOpacity>
-    </View>
-  );
-}
+//       <TouchableOpacity
+//         style={styles.toggleButton}
+//         onPress={() => onModeChange('list')}
+//         activeOpacity={0.7}
+//       >
+//         <Typo 
+//           size={14} 
+//           fontWeight={500} 
+//           color={mode === 'list' ? colors.neutral.white : colors.brown.medium}
+//         >
+//           List View
+//         </Typo>
+//       </TouchableOpacity>
+//       <TouchableOpacity
+//         style={styles.toggleButton}
+//         onPress={() => onModeChange('graph')}
+//         activeOpacity={0.7}
+//       >
+//         <Typo 
+//           size={14} 
+//           fontWeight={500} 
+//           color={mode === 'graph' ? colors.neutral.white : colors.brown.medium}
+//         >
+//           Graph View
+//         </Typo>
+//       </TouchableOpacity>
+//     </View>
+//   );
+// }
 
 // Memory Card Component
 interface MemoryCardProps {
@@ -659,6 +660,7 @@ const styles = StyleSheet.create({
     borderRadius: radius._8,
   },
   listContent: {
+    // paddingTop: spacingY._20,
     paddingBottom: spacingY._40 + 100,
   },
   dateGroup: {

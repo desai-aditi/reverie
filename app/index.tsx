@@ -32,14 +32,15 @@ import {
 } from '@expo-google-fonts/work-sans';
 import ScreenWrapper from '@/components/ScreenWrapper';
 import Typo from '@/components/Typo';
-import { scale } from '@/utils/styling';
+import { scale, verticalScale } from '@/utils/styling';
 import Header from '@/components/Header';
+import VoiceTranscriptionModal from '@/components/VoiceTranscriptionModal';
 
 const QUICK_ACTIONS = ['Memories', 'Memory graph', 'Recent memories'];
 const { width, height } = Dimensions.get('window');
 
 export default function ChatScreen() {
-  const navigation = useNavigation();
+  const [showVoiceModal, setShowVoiceModal] = useState(false);
   const [input, setInput] = useState('');
   const [isSavingMemory, setIsSavingMemory] = useState(false);
   const [savedMemories, setSavedMemories] = useState<any[]>([]);
@@ -49,7 +50,18 @@ export default function ChatScreen() {
   const [singleQuickWidth, setSingleQuickWidth] = useState(0);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   const keyboardAnim = useRef(new Animated.Value(0)).current;
+
+  const circleScale = useRef(new Animated.Value(0.8)).current;
+  const circleOpacity = useRef(new Animated.Value(0)).current;
+  const promptOpacity = useRef(new Animated.Value(0)).current;
+  const promptTranslateY = useRef(new Animated.Value(30)).current;
+  const quickActionsOpacity = useRef(new Animated.Value(0)).current;
+  const quickActionsTranslateY = useRef(new Animated.Value(20)).current;
+  const inputOpacity = useRef(new Animated.Value(0)).current;
+  const inputTranslateY = useRef(new Animated.Value(20)).current;
+  
   const [hasSentFirstMessage, setHasSentFirstMessage] = useState(false);
+
   const [pendingMemory, setPendingMemory] = useState<{
     memoryText: string;
     category: string;
@@ -69,6 +81,102 @@ export default function ChatScreen() {
     WorkSans_600SemiBold,
     WorkSans_700Bold,
   });
+
+// 🎬 NEW: Entrance animation sequence
+  const navigation = useNavigation();
+  
+  const playEntranceAnimation = () => {
+    // Reset all values to start position
+    circleScale.setValue(0.8);
+    circleOpacity.setValue(0);
+    promptOpacity.setValue(0);
+    promptTranslateY.setValue(30);
+    quickActionsOpacity.setValue(0);
+    quickActionsTranslateY.setValue(20);
+    inputOpacity.setValue(0);
+    inputTranslateY.setValue(20);
+
+    // Play animation sequence
+    Animated.sequence([
+      // Circle background grows and fades in
+      Animated.parallel([
+        Animated.timing(circleScale, {
+          toValue: 1,
+          duration: 800,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }),
+        Animated.timing(circleOpacity, {
+          toValue: 0.9,
+          duration: 800,
+          easing: Easing.out(Easing.ease),
+          useNativeDriver: true,
+        }),
+      ]),
+      // Stagger the text elements
+      Animated.parallel([
+        Animated.timing(promptOpacity, {
+          toValue: 1,
+          duration: 600,
+          easing: Easing.out(Easing.ease),
+          useNativeDriver: true,
+        }),
+        Animated.timing(promptTranslateY, {
+          toValue: 0,
+          duration: 600,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }),
+      ]),
+      // Quick actions slide up
+      Animated.parallel([
+        Animated.timing(quickActionsOpacity, {
+          toValue: 1,
+          duration: 500,
+          easing: Easing.out(Easing.ease),
+          useNativeDriver: true,
+        }),
+        Animated.timing(quickActionsTranslateY, {
+          toValue: 0,
+          duration: 500,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }),
+      ]),
+    ]).start();
+
+    // Input area animates independently with slight delay
+    setTimeout(() => {
+      Animated.parallel([
+        Animated.timing(inputOpacity, {
+          toValue: 1,
+          duration: 500,
+          easing: Easing.out(Easing.ease),
+          useNativeDriver: true,
+        }),
+        Animated.timing(inputTranslateY, {
+          toValue: 0,
+          duration: 500,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }),
+      ]).start();
+    }, 200);
+  };
+
+  // Run animation when screen comes into focus
+  useEffect(() => {
+    if (!fontsLoaded) return;
+
+    const unsubscribe = navigation.addListener('focus', () => {
+      playEntranceAnimation();
+    });
+
+    // Play on initial mount
+    playEntranceAnimation();
+
+    return unsubscribe;
+  }, [fontsLoaded, navigation]);
 
   const { messages, error, sendMessage } = useChat({
     transport: new DefaultChatTransport({
@@ -290,7 +398,15 @@ export default function ChatScreen() {
 
         {/* Background Circle - only show when empty state is active (before first user message) */}
         {!hasSentFirstMessage && (
-          <View style={styles.circleBackground} />
+          <Animated.View 
+            style={[
+              styles.circleBackground,
+              {
+                opacity: circleOpacity,
+                transform: [{ scale: circleScale }],
+              }
+            ]} 
+          />
         )}
 
         {/* Main Content */}
@@ -317,7 +433,7 @@ export default function ChatScreen() {
                       translateY: keyboardAnim.interpolate
                         ? keyboardAnim.interpolate({
                             inputRange: [0, 350],
-                            outputRange: [0, 40],
+                            outputRange: [0, 10],
                             extrapolate: 'clamp',
                           })
                         : 0,
@@ -327,17 +443,39 @@ export default function ChatScreen() {
               ]}
             >
               {/* Prompt continuation */}
-              <Typo size={12} style={styles.promptContinuation}>
-                Pick up where you left off: Coffee with Matt...
-              </Typo>
+              <Animated.View
+                style={{
+                  opacity: promptOpacity,
+                  transform: [{ translateY: promptTranslateY }],
+                }}
+              >
+                <Typo size={12} style={styles.promptContinuation}>
+                  Pick up where you left off: Coffee with Matt...
+                </Typo>
+              </Animated.View>
 
               {/* Main prompt heading */}
-              <Typo style={styles.mainPrompt} size={32}>
-                What do you want to remember?
-              </Typo>
+              <Animated.View
+                style={{
+                  opacity: promptOpacity,
+                  transform: [{ translateY: promptTranslateY }],
+                }}
+              >
+                <Typo style={styles.mainPrompt} size={32}>
+                  What do you want to remember?
+                </Typo>
+              </Animated.View>
 
               {/* Quick action buttons - scrolling horizontally */}
-              <View style={styles.quickActionsWrapper}>
+              <Animated.View 
+                style={[
+                  styles.quickActionsWrapper,
+                  {
+                    opacity: quickActionsOpacity,
+                    transform: [{ translateY: quickActionsTranslateY }],
+                  }
+                ]}
+              >
                 <Animated.View
                   onLayout={e => {
                     const w = e.nativeEvent.layout.width;
@@ -364,7 +502,7 @@ export default function ChatScreen() {
                     </TouchableOpacity>
                   ))}
                 </Animated.View>
-              </View>
+              </Animated.View>
             </Animated.View>
           )}
 
@@ -433,7 +571,14 @@ export default function ChatScreen() {
 
         {/* Save Memory Popup */}
         {pendingMemory && (
-          <View style={styles.savePopupOverlay}>
+          <Animated.View 
+            style={[
+              styles.savePopupOverlay,
+              {
+                bottom: keyboardHeight > 0 ? keyboardHeight + 20 : 100,
+              }
+            ]}
+          >
             <View style={styles.savePopup}>
               <Typo size={16} fontWeight={600} style={styles.savePopupTitle}>
                 Save this memory?
@@ -476,14 +621,20 @@ export default function ChatScreen() {
                 </TouchableOpacity>
               </View>
             </View>
-          </View>
+          </Animated.View>
         )}
 
         {/* Input area */}
-        <View style={[
-          styles.inputContainer,
-          { paddingBottom: hasContent ? spacingY._16 : spacingY._16 },
-        ]}>
+        <Animated.View 
+          style={[
+            styles.inputContainer,
+            { 
+              paddingBottom: hasContent ? spacingY._16 : spacingY._16,
+              opacity: inputOpacity,
+              transform: [{ translateY: inputTranslateY }],
+            },
+          ]}
+        >
           <View style={styles.inputWrapper}>
             <TextInput
               style={[styles.textInput, {fontSize: scale(15)}]}
@@ -495,7 +646,13 @@ export default function ChatScreen() {
               maxLength={500}
             />
             <Pressable
-              onPress={handleSend}
+              onPress={() => {
+                if (input.trim()) {
+                  handleSend();
+                } else {
+                  setShowVoiceModal(true);
+                }
+              }}
               style={({ pressed }) => [
                 styles.sendButton,
                 pressed && styles.sendButtonPressed,
@@ -512,7 +669,14 @@ export default function ChatScreen() {
               )}
             </Pressable>
           </View>
-        </View>
+        </Animated.View>
+        <VoiceTranscriptionModal
+            visible={showVoiceModal}
+            onClose={() => setShowVoiceModal(false)}
+            onTranscriptionComplete={(text) => {
+              setInput(text); // assuming your input state is called 'input'
+            }}
+          />
       </KeyboardAvoidingView>
     </View>
   );
@@ -549,8 +713,9 @@ const styles = StyleSheet.create({
     top: (width * 0.15),
     left: -(width * 0.2),
     borderRadius: width * 2.4,
-    zIndex: -1,
+    zIndex: 0, // keep behind high-z content but avoid negative zIndex which can hide on some platforms
     elevation: 0,
+    opacity: 0.9,
   },
   scrollView: {
     flex: 1,
@@ -563,11 +728,14 @@ const styles = StyleSheet.create({
   scrollViewContentCentered: {
     flexGrow: 1,
     justifyContent: 'center',
+    alignItems: 'center',
   },
 emptyStateContainer: {
+  justifyContent: 'center',
   alignItems: 'center',
   paddingHorizontal: spacingX._20,
   gap: spacingY._16,
+  paddingTop: verticalScale(100)
 },
 promptContinuation: {
   fontFamily: typography.sans,
